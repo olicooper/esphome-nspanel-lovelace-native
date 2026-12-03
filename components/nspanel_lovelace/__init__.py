@@ -122,6 +122,7 @@ CONF_ICON_COLOR = "color"
 CONF_ENTITY_ID = "entity_id"
 CONF_SLEEP_TIMEOUT = "sleep_timeout"
 CONF_DEFAULT_CARD = "default_card"
+CONF_HOME_BUTTON = "home_button"
 CONF_EXP_VERT_UI = "experimental_vertical_ui"
 
 CONF_LOCALE = "locale"
@@ -145,6 +146,7 @@ CONF_SCREENSAVER_WEATHER_ICON_COLOR = "icon_color"
 CONF_CARDS = "cards"
 CONF_CARD_TYPE = "type"
 CONF_CARD_HIDDEN = "hidden"
+CONF_CARD_PARENT = "parent"
 CONF_CARD_TITLE = "title"
 CONF_CARD_ENTITIES = "entities"
 CONF_CARD_ENTITIES_NAME = "name"
@@ -380,6 +382,8 @@ SCHEMA_CARD_BASE = cv.Schema({
     cv.Optional(CONF_ID): valid_uuid,
     cv.Optional(CONF_CARD_TITLE): cv.string,
     cv.Optional(CONF_CARD_HIDDEN, default=False): cv.boolean,
+    # Hidden cards only: the left navigation button goes back to this card instead of home
+    cv.Optional(CONF_CARD_PARENT): cv.string_strict,
     # Timeout range from 0s to 65s. 0s means disable screensaver.
     # note: Max is limited by HMI firmware: https://github.com/joBr99/nspanel-lovelace-ui/blob/22e96f2b3ad0cd3382008eac9b4d6a27982404b8/HMI/README.md?plain=1#L91
     cv.Optional(CONF_SLEEP_TIMEOUT, default=10): cv.int_range(0, 120)
@@ -434,6 +438,15 @@ def validate_config(config):
 
     for i, card_config in enumerate(config.get(CONF_CARDS, [])):
         err_path = [CONF_CARDS, i]
+
+        if CONF_CARD_PARENT in card_config:
+            parent = card_config[CONF_CARD_PARENT]
+            if not card_config[CONF_CARD_HIDDEN]:
+                raise cv.Invalid(f"'{CONF_CARD_PARENT}' can only be used on hidden cards", err_path + [CONF_CARD_PARENT])
+            if card_ids.get(parent) is None:
+                raise cv.Invalid(f"Cannot find a card with the id '{parent}'", err_path + [CONF_CARD_PARENT])
+            if parent == card_config.get(CONF_ID):
+                raise cv.Invalid("A card cannot be its own parent", err_path + [CONF_CARD_PARENT])
 
         if i == 0 and CONF_SCREENSAVER not in config:
             if card_config[CONF_CARD_HIDDEN] == True:
@@ -504,6 +517,8 @@ CONFIG_SCHEMA = cv.All(
         cv.Optional(CONF_EXP_VERT_UI, default=False): cv.boolean,
         cv.Optional(CONF_MODEL, default='eu'): cv.one_of('eu', 'us-l', 'us-p'),
         cv.Optional(CONF_DEFAULT_CARD): cv.string_strict,
+        # Visible cards: the left navigation button goes to the screensaver instead of the previous card
+        cv.Optional(CONF_HOME_BUTTON, default=False): cv.boolean,
         cv.Optional(CONF_LOCALE, default={}): SCHEMA_LOCALE,
         cv.Optional(CONF_SCREENSAVER): SCHEMA_SCREENSAVER,
         cv.Optional(CONF_INCOMING_MSG): automation.validate_automation(
@@ -947,11 +962,15 @@ async def to_code(config):
         if card_config[CONF_CARD_HIDDEN] == True:
             cg.add(card_class.set_hidden(True))
             home_uuid = screensaver_uuid
+            home_icon_value = navhome_icon_value
             if screensaver_uuid is None:
                 home_uuid = visible_card_uuids[0] if visible_card_count > 0 else None
+            if CONF_CARD_PARENT in card_config:
+                home_uuid = card_config[CONF_CARD_PARENT]
+                home_icon_value = navleft_icon_value
             if home_uuid != None:
                 navleft_variable = card_variable + "_navhome"
-                navleft_statement = cg.RawStatement(f'new {NavigationItem}(\"{get_new_uuid()}\", \"{home_uuid}\", {navhome_icon_value})')
+                navleft_statement = cg.RawStatement(f'new {NavigationItem}(\"{get_new_uuid()}\", \"{home_uuid}\", {home_icon_value})')
                 cg.add(cg.RawExpression(
                     f"auto {navleft_variable} = "
                     f"{unique_ptr.template(NavigationItem)}({navleft_statement})"))
@@ -959,7 +978,12 @@ async def to_code(config):
         else:
             visible_index += 1
             navleft_variable = card_variable + "_navleft"
-            navleft_statement = cg.RawStatement(f'new {NavigationItem}(\"{get_new_uuid()}\", \"{prev_card_uuid}\", {navleft_icon_value})')
+            navleft_target = prev_card_uuid
+            navleft_icon = navleft_icon_value
+            if config[CONF_HOME_BUTTON] and screensaver_uuid is not None:
+                navleft_target = screensaver_uuid
+                navleft_icon = navhome_icon_value
+            navleft_statement = cg.RawStatement(f'new {NavigationItem}(\"{get_new_uuid()}\", \"{navleft_target}\", {navleft_icon})')
             cg.add(cg.RawExpression(
                 f"auto {navleft_variable} = "
                 # todo: esphome is escaping the icon value (e.g. u8"\uE598") due to cpp_string_escape, so having to build a raw statement instead.

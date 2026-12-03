@@ -38,6 +38,32 @@ The NSPanel has on-board PSRAM which this project makes use of automatically, wh
 - Icon values can be an icon name or hex value (e.g. `hex:E549`). A list of icons can be found here: https://docs.nspanel.pky.eu/icon-cheatsheet.html
 - Icon colours need to be a 16-bit number (0-65535) representing a `rgb565` colour code. This website can be used to select your colour https://chrishewett.com/blog/true-rgb565-colour-picker/ - then you take the rgb565 hex value and convert it to a number (e.g. `#ce79` -> `52857`).
 
+### Navigation buttons
+
+By default the left/right buttons in the card header move to the previous/next visible card, and hidden cards (opened via a `navigate.<card id>` entity) show a home button that returns to the screensaver. Two optional settings change this:
+
+| Key | Level | Default | Description |
+|-----|-------|---------|-------------|
+| `home_button` | `nspanel_lovelace` | `false` | When `true`, the left button on visible cards becomes a home button that opens the screensaver. The right button still goes to the next card. Ignored when no screensaver is configured. |
+| `parent` | card (hidden cards only) | - | Id of a card to return to. The hidden card's left button becomes a back arrow to that card instead of a home button. |
+
+```yaml
+nspanel_lovelace:
+  home_button: true
+  cards:
+    - type: cardGrid
+      id: thermostats
+      title: Thermostats
+      entities:
+        - entity_id: navigate.thermo_living
+          name: Living room
+    - type: cardThermo
+      id: thermo_living
+      hidden: true
+      parent: thermostats
+      thermo_entity_id: climate.living_room
+```
+
 
 # Help Needed!
 

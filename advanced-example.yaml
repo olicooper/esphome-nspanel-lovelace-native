@@ -150,6 +150,8 @@ nspanel_lovelace:
       sleep_timeout: 60
       title: Energy
       home_entity_id: sensor.home_power
+      # optional: value shown above the home icon
+      home_secondary_entity_id: sensor.home_energy_today
       entities:
         - entity_id: sensor.solar_power
           name: Solar
@@ -161,11 +163,14 @@ nspanel_lovelace:
           icon:
             value: ev-station
             color: 2016     # green (#00FF00) - active when charging
+          # consumers report positive power, so flow away from the home
+          speed: auto_inverted
         - entity_id: sensor.heat_pump_power
           name: Heat pump
           icon:
             value: heat-pump
             color: 63488    # red (#FF0000) - active when running
+          speed: auto_inverted
 
 logger:
   baud_rate: 115200

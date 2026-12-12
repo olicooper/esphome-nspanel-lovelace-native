@@ -1,6 +1,7 @@
 #pragma once
 
 #include "card_base.h"
+#include "card_items.h"
 #include "defines.h"
 #include "entity.h"
 #include "page_visitor.h"
@@ -165,7 +166,7 @@ protected:
  * =============== PowerCard ===============
  */
 
-class PowerCard : public Card, public IEntitySubscriber {
+class PowerCard : public Card {
 public:
   PowerCard(const std::string &uuid,
       const std::shared_ptr<Entity> &home_entity);
@@ -175,27 +176,27 @@ public:
   PowerCard(const std::string &uuid,
       const std::shared_ptr<Entity> &home_entity,
       const std::string &title, const uint16_t sleep_timeout);
-  virtual ~PowerCard();
+  virtual ~PowerCard() {}
 
   void accept(PageVisitor& visitor) override;
 
-  void on_entity_state_change(const std::string &state) override;
-  void on_entity_attribute_change(ha_attr_type attr, const psram_string &value) override;
+  // The centre item: home icon, name and value
+  PowerCardItem *get_home_item() const { return this->home_item_.get(); }
+  // The value shown above the centre icon (blank when not set)
+  void set_home_secondary_entity(const std::shared_ptr<Entity> &entity);
+  // The centre entities are not part of items_, so the panel needs
+  // to ask the card whether an entity update affects it.
+  bool has_center_entity(const std::string &entity_id) const;
+
+  void set_items_render_invalid() override;
 
   std::string &render(std::string &buffer) override;
 
-  // rgb565 grey shown when home entity is unavailable/zero
-  static constexpr uint16_t COLOR_INACTIVE = 33808u; // #808080
-
 protected:
-  std::shared_ptr<Entity> home_entity_;
-  std::string home_value_str_;
-  std::string home_ha_unit_;
-  const icon_char_t *home_icon_ = icon_t::home;
-  uint16_t home_color_ = 17299u;
-  bool home_is_active_ = false;
+  std::unique_ptr<PowerCardItem> home_item_;
+  std::unique_ptr<PowerCardItem> home_secondary_item_;
 
-  void update_home_value_();
+  void init_home_item_(const std::shared_ptr<Entity> &home_entity);
 };
 
 } // namespace nspanel_lovelace

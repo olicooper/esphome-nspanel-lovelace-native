@@ -427,7 +427,13 @@ PowerCardItem::PowerCardItem(
 PowerCardItem::PowerCardItem(
     const std::string &uuid, std::shared_ptr<Entity> entity,
     const std::string &display_name) :
-    CardItem(uuid, std::move(entity), display_name), PageItem_Value(this) {
+    PowerCardItem(uuid, std::move(entity), display_name, power_item_role::outer) {}
+
+PowerCardItem::PowerCardItem(
+    const std::string &uuid, std::shared_ptr<Entity> entity,
+    const std::string &display_name, power_item_role role) :
+    CardItem(uuid, std::move(entity), display_name), PageItem_Value(this),
+    role_(role) {
   this->icon_default_value_ = icon_t::flash;
   this->icon_value_ = icon_t::flash;
   this->on_entity_type_change(this->get_type());
@@ -448,32 +454,66 @@ void PowerCardItem::on_entity_attribute_change(
   }
 }
 
+void PowerCardItem::set_icon_color(const uint16_t color) {
+  this->icon_default_color_ = color;
+  this->icon_color_overridden_ = true;
+  this->update_icon_color_();
+}
+
+void PowerCardItem::set_icon_color(const std::array<uint8_t, 3> rgb) {
+  this->set_icon_color(rgb_dec565(rgb[0], rgb[1], rgb[2]));
+}
+
+void PowerCardItem::update_icon_color_() {
+  this->icon_color_ =
+      this->is_active_ ? this->icon_default_color_ : COLOR_INACTIVE;
+  this->set_render_invalid();
+}
+
+void PowerCardItem::set_speed_auto(bool inverted) {
+  this->speed_mode_ = inverted ? speed_mode::auto_inverted : speed_mode::auto_;
+  if (this->on_state_callback_) {
+    this->on_state_callback_(this);
+  }
+  this->set_render_invalid();
+}
+
+void PowerCardItem::set_speed_fixed(int8_t speed) {
+  this->speed_mode_ = speed_mode::fixed;
+  this->speed_fixed_ = speed;
+  if (this->on_state_callback_) {
+    this->on_state_callback_(this);
+  }
+  this->set_render_invalid();
+}
+
 void PowerCardItem::state_power_fn(StatefulPageItem *me) {
   auto me_ = static_cast<PowerCardItem*>(me);
   const auto &state = me_->get_state();
+  const auto &unit = me_->value_postfix_;
 
-  if (state == entity_state::unknown || state == entity_state::unavailable) {
-    me_->value_ = "-";
-    me_->speed_ = 0;
-    me_->is_active_ = false;
-    return;
-  }
-
+  bool available = !(state == entity_state::unknown ||
+                     state == entity_state::unavailable);
+  bool is_number = false;
   float val = 0.0f;
-  char *end = nullptr;
-  val = std::strtof(state.c_str(), &end);
-  if (end == state.c_str() || *end != '\0') {
-    me_->value_ = state;
-    me_->speed_ = 0;
-    me_->is_active_ = false;
-    return;
+  if (available) {
+    char *end = nullptr;
+    val = std::strtof(state.c_str(), &end);
+    is_number = (end != state.c_str() && *end == '\0');
   }
-
   float abs_val = val < 0.0f ? -val : val;
-  me_->is_active_ = (abs_val >= 1.0f);
 
+  // Only power (W, kW) has a flow rate. Energy (Wh, kWh) is a running
+  // total, so it must not drive the speed.
+  float auto_speed = 0.0f;
   char buf[16];
-  if (me_->value_postfix_.starts_with("W")) {
+  if (!available) {
+    me_->value_ = "-";
+    me_->is_active_ = false;
+  } else if (!is_number) {
+    me_->value_ = state;
+    me_->is_active_ = false;
+  } else if (unit.starts_with("W")) {
     if (abs_val >= 1000.0f) {
       snprintf(buf, sizeof(buf), "%.1f", val / 1000.0f);
       me_->value_.assign(buf).append(1, 'k');
@@ -481,18 +521,37 @@ void PowerCardItem::state_power_fn(StatefulPageItem *me) {
       snprintf(buf, sizeof(buf), "%.0f", val);
       me_->value_.assign(buf);
     }
-    int16_t speed = static_cast<int16_t>(val / 20.0f);
-    me_->speed_ = speed > 120 ? 120 : (speed < -120 ? -120 : speed);
-  } else if (me_->value_postfix_.starts_with("kW")) {
+    me_->is_active_ = (abs_val >= 1.0f);
+    if (unit == "W") auto_speed = val / 20.0f;
+  } else if (unit.starts_with("kW")) {
     snprintf(buf, sizeof(buf), "%.2f", val);
     me_->value_.assign(buf);
-    int16_t speed = static_cast<int16_t>(val * 50.0f);
-    me_->speed_ = speed > 120 ? 120 : (speed < -120 ? -120 : speed);
+    // 1 W, so 0.5 kW is still active
+    me_->is_active_ = (abs_val >= 0.001f);
+    if (unit == "kW") auto_speed = val * 50.0f;
   } else {
     me_->value_ = state;
-    me_->speed_ = 0;
     me_->is_active_ = (abs_val >= 1.0f);
   }
+
+  int16_t speed = 0;
+  switch (me_->speed_mode_) {
+  case speed_mode::fixed:
+    speed = available ? me_->speed_fixed_ : 0;
+    break;
+  case speed_mode::auto_inverted:
+    auto_speed = -auto_speed;
+    [[fallthrough]];
+  case speed_mode::auto_:
+    // clamp before casting, a float outside the int16_t range is UB
+    if (auto_speed > SPEED_MAX) auto_speed = SPEED_MAX;
+    else if (auto_speed < -SPEED_MAX) auto_speed = -SPEED_MAX;
+    speed = static_cast<int16_t>(auto_speed);
+    break;
+  }
+  me_->speed_ = speed;
+
+  me_->update_icon_color_();
 }
 
 void PowerCardItem::set_on_state_callback_(const char *type) {
@@ -500,32 +559,31 @@ void PowerCardItem::set_on_state_callback_(const char *type) {
 }
 
 std::string &PowerCardItem::render_(std::string &buffer) {
-  // format: text~internalName~icon~iconColor~displayName~optionalValue~speed
-  // skip: type,internalName (ignored)
-  buffer.append(2, SEPARATOR);
-  uint16_t color = this->icon_color_;
-  if (!this->is_active_) {
-    this->icon_color_ = COLOR_INACTIVE;
-  }
-  PageItem_Icon::render_(buffer).append(1, SEPARATOR);
-  // todo: temporary, use PageItem_Icon::icon_default_color_ and reset_icon_color() instead?
-  if (!this->is_active_) {
-    this->icon_color_ = color;
-  }
-  PageItem_DisplayName::render_(buffer).append(1, SEPARATOR);
-  PageItem_Value::render_(buffer).append(1, SEPARATOR);
-  buffer.append(std::to_string(this->speed_));
-  return buffer;
+  switch (this->role_) {
+  case power_item_role::center_value:
+    // format: text~internalName~icon~iconColor~displayName~value~
+    // skip: internalName,icon,iconColor,displayName (ignored)
+    buffer.append(entity_render_type::text).append(5, SEPARATOR);
+    return PageItem_Value::render_(buffer).append(1, SEPARATOR);
 
-  // buffer.assign(entity_render_type::text).append(1, SEPARATOR);
-  // buffer.append(this->get_uuid()).append(1, SEPARATOR);
-  // buffer.append(CHAR8_CAST(this->icon_value_)).append(1, SEPARATOR);
-  // // Grey out the icon when inactive (power == 0 or unavailable), Tesla-card style
-  // buffer.append(std::to_string(color)).append(1, SEPARATOR);
-  // buffer.append(this->display_name_).append(1, SEPARATOR);
-  // buffer.append(this->value_str_).append(1, SEPARATOR);
-  // buffer.append(std::to_string(this->speed_));
-  // return buffer;
+  case power_item_role::center:
+    // format: text~internalName~icon~iconColor~displayName~value~
+    // skip: internalName (ignored)
+    buffer.append(entity_render_type::text).append(2, SEPARATOR);
+    PageItem_Icon::render_(buffer).append(1, SEPARATOR);
+    PageItem_DisplayName::render_(buffer).append(1, SEPARATOR);
+    return PageItem_Value::render_(buffer).append(1, SEPARATOR);
+
+  case power_item_role::outer:
+  default:
+    // format: text~internalName~icon~iconColor~displayName~value~speed
+    // skip: type,internalName (ignored)
+    buffer.append(2, SEPARATOR);
+    PageItem_Icon::render_(buffer).append(1, SEPARATOR);
+    PageItem_DisplayName::render_(buffer).append(1, SEPARATOR);
+    PageItem_Value::render_(buffer).append(1, SEPARATOR);
+    return buffer.append(std::to_string(this->speed_));
+  }
 }
 
 uint16_t PowerCardItem::get_render_buffer_reserve_() const {

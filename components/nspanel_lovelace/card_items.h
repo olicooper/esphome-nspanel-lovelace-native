@@ -92,6 +92,15 @@ protected:
  * =============== PowerCardItem ===============
  */
 
+enum class power_item_role : uint8_t {
+  // one of the 6 slots around the edge of the card
+  outer,
+  // the centre slot: icon, name and value
+  center,
+  // the value shown above the centre icon
+  center_value,
+};
+
 class PowerCardItem :
     public CardItem,
     public PageItem_Value {
@@ -100,24 +109,49 @@ public:
   PowerCardItem(
       const std::string &uuid, std::shared_ptr<Entity> entity,
       const std::string &display_name);
+  PowerCardItem(
+      const std::string &uuid, std::shared_ptr<Entity> entity,
+      const std::string &display_name, power_item_role role);
 
   void accept(PageItemVisitor& visitor) override;
 
   void on_entity_attribute_change(ha_attr_type attr, const psram_string &value) override;
 
+  // The configured color is the 'active' color, the icon is
+  // shown in COLOR_INACTIVE when there is no power flowing.
+  void set_icon_color(const uint16_t color) override;
+  void set_icon_color(const std::array<uint8_t, 3> rgb) override;
+
+  // Derive the speed from the power value (W or kW only).
+  // inverted: positive power moves the dot from the centre towards the item
+  void set_speed_auto(bool inverted);
+  // Always use this speed (-100 to 100), as upstream's 'speed' config does.
+  void set_speed_fixed(int8_t speed);
+
   int16_t get_speed() const { return this->speed_; }
 
-  // rgb565 grey shown when power == 0; active color comes from icon_color (set via YAML)
+  // rgb565 grey shown when power == 0
   static constexpr uint16_t COLOR_INACTIVE = 33808u; // #808080
+  // The HMI expects a speed between -100 and 100.
+  // Negative values move the dot from the centre towards the item.
+  static constexpr int16_t SPEED_MAX = 100;
 
 protected:
+  enum class speed_mode : uint8_t { auto_, auto_inverted, fixed };
+
+  power_item_role role_ = power_item_role::outer;
+  speed_mode speed_mode_ = speed_mode::auto_;
+  int8_t speed_fixed_ = 0;
   int16_t speed_ = 0;
   bool is_active_ = false;
 
   static void state_power_fn(StatefulPageItem *me);
   void set_on_state_callback_(const char *type) override;
+  void update_icon_color_();
 
-  // output: text~entityId~icon~iconColor~displayName~valueStr~speed
+  // outer: ~~icon~iconColor~displayName~value~speed
+  // center: text~~icon~iconColor~displayName~value~
+  // center_value: text~~~~~value~
   std::string &render_(std::string &buffer) override;
   uint16_t get_render_buffer_reserve_() const override;
 };

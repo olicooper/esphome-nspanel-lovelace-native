@@ -166,6 +166,12 @@ CONF_CARD_ALARM_SUPPORTED_MODES = "supported_modes"
 CONF_CARD_THERMO_ENTITY_ID = "thermo_entity_id"
 CONF_CARD_MEDIA_ENTITY_ID = "media_entity_id"
 CONF_CARD_POWER_HOME_ENTITY_ID = "home_entity_id"
+CONF_CARD_POWER_HOME_NAME = "home_name"
+CONF_CARD_POWER_HOME_ICON = "home_icon"
+CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID = "home_secondary_entity_id"
+CONF_CARD_POWER_SPEED = "speed"
+CARD_POWER_SPEED_AUTO = "auto"
+CARD_POWER_SPEED_AUTO_INVERTED = "auto_inverted"
 
 def load_icons():
     global iconJson
@@ -357,6 +363,17 @@ SCHEMA_CARD_ENTITY = cv.Schema({
     cv.Optional(CONF_ICON): SCHEMA_ICON,
 })
 
+def valid_power_speed(value):
+    """'auto', 'auto_inverted' or a fixed speed from -100 to 100."""
+    if isinstance(value, str) and value.lower() in [CARD_POWER_SPEED_AUTO, CARD_POWER_SPEED_AUTO_INVERTED]:
+        return value.lower()
+    try:
+        return cv.int_range(-100, 100)(value)
+    except cv.Invalid:
+        raise cv.Invalid(
+            f"speed must be '{CARD_POWER_SPEED_AUTO}', '{CARD_POWER_SPEED_AUTO_INVERTED}' "
+            f"or a number from -100 to 100, got '{value}'")
+
 SCHEMA_SCREENSAVER = cv.Schema({
     cv.Optional(CONF_ID): valid_uuid,
     cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
@@ -474,6 +491,8 @@ def validate_config(config):
             add_entity_id(card_config.get(CONF_CARD_MEDIA_ENTITY_ID))
         if CONF_CARD_POWER_HOME_ENTITY_ID in card_config:
             add_entity_id(card_config.get(CONF_CARD_POWER_HOME_ENTITY_ID))
+        if CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID in card_config:
+            add_entity_id(card_config.get(CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID))
 
     if CONF_SCREENSAVER in config:
         screensaver_config = config.get(CONF_SCREENSAVER)
@@ -547,7 +566,12 @@ CONFIG_SCHEMA = cv.All(
                 }),
                 CARD_POWER: SCHEMA_CARD_BASE.extend({
                     cv.Required(CONF_CARD_POWER_HOME_ENTITY_ID): valid_entity_id(['sensor']),
-                    cv.Optional(CONF_CARD_ENTITIES): cv.ensure_list(SCHEMA_CARD_ENTITY),
+                    cv.Optional(CONF_CARD_POWER_HOME_NAME): cv.string,
+                    cv.Optional(CONF_CARD_POWER_HOME_ICON): SCHEMA_ICON,
+                    cv.Optional(CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID): valid_entity_id(['sensor']),
+                    cv.Optional(CONF_CARD_ENTITIES): cv.ensure_list(SCHEMA_CARD_ENTITY.extend({
+                        cv.Optional(CONF_CARD_POWER_SPEED, default=CARD_POWER_SPEED_AUTO): valid_power_speed,
+                    })),
                 }),
             },
             default_type=CARD_GRID))
@@ -657,6 +681,12 @@ def gen_card_entities(entities_config, card_class: cg.MockObjClass, card_variabl
         generate_icon_config(entity_config.get(CONF_ICON, None), entity_class)
         if CONF_CARD_ENTITIES_PRECISION in entity_config:
             cg.add(entity_class.set_precision(entity_config[CONF_CARD_ENTITIES_PRECISION]))
+        if CONF_CARD_POWER_SPEED in entity_config:
+            speed = entity_config[CONF_CARD_POWER_SPEED]
+            if speed == CARD_POWER_SPEED_AUTO_INVERTED:
+                cg.add(entity_class.set_speed_auto(True))
+            elif isinstance(speed, int):
+                cg.add(entity_class.set_speed_fixed(speed))
 
         cg.add(card_variable.add_item(entity_class))
 
@@ -980,6 +1010,17 @@ async def to_code(config):
         elif card_config[CONF_CARD_TYPE] == CARD_ALARM:
             for mode in card_config[CONF_CARD_ALARM_SUPPORTED_MODES]:
                 cg.add(card_class.add_arm_button(ALARM_ARM_ACTION.class_(mode)))
+        elif card_config[CONF_CARD_TYPE] == CARD_POWER:
+            home_item_variable = card_variable + "_home"
+            home_item_class = cg.global_ns.class_(home_item_variable)
+            home_item_class.op = "->"
+            cg.add(cg.RawExpression(f"auto {home_item_variable} = {card_variable}->get_home_item()"))
+            if CONF_CARD_POWER_HOME_NAME in card_config:
+                cg.add(home_item_class.set_display_name(card_config[CONF_CARD_POWER_HOME_NAME]))
+            generate_icon_config(card_config.get(CONF_CARD_POWER_HOME_ICON, None), home_item_class)
+            if CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID in card_config:
+                cg.add(card_class.set_home_secondary_entity(
+                    get_entity_id(card_config[CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID])))
 
         gen_card_entities(
             card_config.get(CONF_CARD_ENTITIES, []), 

@@ -75,9 +75,13 @@ Each entry in `entities` supports the same options as other card types (`entity_
 
 | `speed` value | Behaviour |
 |---------------|-----------|
-| `auto` (default) | Speed follows the power value. Positive power flows towards the centre (e.g. solar generation, grid import) |
+| `auto` (default) | Speed follows the power value. Positive power flows towards the centre (e.g. solar generation) |
 | `auto_inverted` | Speed follows the power value, but positive power flows away from the centre (e.g. an EV charger or heat pump) |
-| `-100` to `100` | A fixed speed. Negative values flow away from the centre, as in the upstream project's `speed` option |
+| `-120` to `120` | A fixed speed. Positive values flow towards the centre, negative values away from it |
+
+The direction is the same in all six slots. The display firmware itself moves the dot in opposite directions on each side of the card, and this component corrects for that.
+
+Entities whose power can flow either way, such as the grid or a battery, keep the sign of their value. With `auto`, a grid sensor that reports import as positive and export as negative flows towards the centre when importing and away from it when exporting. If your sensor uses the opposite sign, use `auto_inverted`. The icon is active in both directions.
 
 ### Colours
 
@@ -96,7 +100,7 @@ The centre and the surrounding entities format their values the same way:
 - **Other / no unit**: the raw state value is shown as-is
 
 With `speed: auto` or `auto_inverted`, the animated speed indicator scales with the power value:
-- `W` unit: `speed = watts / 20`, clamped to the range `[-100, 100]`
+- `W` unit: `speed = watts / 20`, clamped to the range `[-120, 120]`
 - `kW` unit: `speed = kilowatts × 50`, clamped to the same range
 - Any other unit, including energy (`Wh`, `kWh`): no animation, as a running total has no direction
 

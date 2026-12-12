@@ -487,6 +487,12 @@ void PowerCardItem::set_speed_fixed(int8_t speed) {
   this->set_render_invalid();
 }
 
+void PowerCardItem::set_flow_reversed(bool reversed) {
+  if (this->flow_reversed_ == reversed) return;
+  this->flow_reversed_ = reversed;
+  this->set_render_invalid();
+}
+
 void PowerCardItem::state_power_fn(StatefulPageItem *me) {
   auto me_ = static_cast<PowerCardItem*>(me);
   const auto &state = me_->get_state();
@@ -582,7 +588,8 @@ std::string &PowerCardItem::render_(std::string &buffer) {
     PageItem_Icon::render_(buffer).append(1, SEPARATOR);
     PageItem_DisplayName::render_(buffer).append(1, SEPARATOR);
     PageItem_Value::render_(buffer).append(1, SEPARATOR);
-    return buffer.append(std::to_string(this->speed_));
+    return buffer.append(std::to_string(
+        this->flow_reversed_ ? -this->speed_ : this->speed_));
   }
 }
 

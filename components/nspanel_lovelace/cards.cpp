@@ -522,6 +522,19 @@ void PowerCard::set_home_secondary_entity(
   this->home_secondary_item_->set_parent_page(this);
 }
 
+void PowerCard::on_item_added_(const std::shared_ptr<PageItem> &item) {
+  Card::on_item_added_(item);
+  // The HMI moves a positive speed away from the centre in slots 1-3 and
+  // towards it in slots 4-6, on every model: EU and US landscape negate the
+  // speed and use horizontal sliders (1-3 left, 4-6 right), US portrait
+  // uses vertical sliders (1-3 above, 4-6 below). Reverse slots 1-3 so a
+  // positive speed always flows towards the centre.
+  auto power_item = page_item_cast<PowerCardItem>(item.get());
+  if (power_item != nullptr) {
+    power_item->set_flow_reversed(this->items_.size() <= 3);
+  }
+}
+
 bool PowerCard::has_center_entity(const std::string &entity_id) const {
   if (this->home_item_->get_entity_id() == entity_id) return true;
   return this->home_secondary_item_ &&

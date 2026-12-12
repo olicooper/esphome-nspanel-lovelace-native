@@ -197,6 +197,7 @@ protected:
   std::unique_ptr<PowerCardItem> home_secondary_item_;
 
   void init_home_item_(const std::shared_ptr<Entity> &home_entity);
+  void on_item_added_(const std::shared_ptr<PageItem> &item) override;
 };
 
 } // namespace nspanel_lovelace

@@ -125,16 +125,19 @@ public:
   // Derive the speed from the power value (W or kW only).
   // inverted: positive power moves the dot from the centre towards the item
   void set_speed_auto(bool inverted);
-  // Always use this speed (-100 to 100), as upstream's 'speed' config does.
+  // Always use this speed (-120 to 120).
   void set_speed_fixed(int8_t speed);
+  // The HMI moves the dot in opposite directions in slots 1-3 and 4-6,
+  // so the card reverses slots 1-3 to keep 'positive = towards the centre'.
+  void set_flow_reversed(bool reversed);
 
+  // positive: towards the centre, negative: away from the centre
   int16_t get_speed() const { return this->speed_; }
 
   // rgb565 grey shown when power == 0
   static constexpr uint16_t COLOR_INACTIVE = 33808u; // #808080
-  // The HMI expects a speed between -100 and 100.
-  // Negative values move the dot from the centre towards the item.
-  static constexpr int16_t SPEED_MAX = 100;
+  // The HMI clamps the speed to -120..120
+  static constexpr int16_t SPEED_MAX = 120;
 
 protected:
   enum class speed_mode : uint8_t { auto_, auto_inverted, fixed };
@@ -144,6 +147,7 @@ protected:
   int8_t speed_fixed_ = 0;
   int16_t speed_ = 0;
   bool is_active_ = false;
+  bool flow_reversed_ = false;
 
   static void state_power_fn(StatefulPageItem *me);
   void set_on_state_callback_(const char *type) override;

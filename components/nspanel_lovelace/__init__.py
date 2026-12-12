@@ -364,15 +364,15 @@ SCHEMA_CARD_ENTITY = cv.Schema({
 })
 
 def valid_power_speed(value):
-    """'auto', 'auto_inverted' or a fixed speed from -100 to 100."""
+    """'auto', 'auto_inverted' or a fixed speed from -120 to 120."""
     if isinstance(value, str) and value.lower() in [CARD_POWER_SPEED_AUTO, CARD_POWER_SPEED_AUTO_INVERTED]:
         return value.lower()
     try:
-        return cv.int_range(-100, 100)(value)
+        return cv.int_range(-120, 120)(value)
     except cv.Invalid:
         raise cv.Invalid(
             f"speed must be '{CARD_POWER_SPEED_AUTO}', '{CARD_POWER_SPEED_AUTO_INVERTED}' "
-            f"or a number from -100 to 100, got '{value}'")
+            f"or a number from -120 to 120, got '{value}'")
 
 SCHEMA_SCREENSAVER = cv.Schema({
     cv.Optional(CONF_ID): valid_uuid,

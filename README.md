@@ -100,7 +100,7 @@ Set `icon: color` per entity for Tesla-style colour coding, e.g. yellow for sola
 The centre and the surrounding entities format their values the same way:
 
 - **W** / **Wh**: values ≥ 1000 are displayed with a `k` prefix (e.g. `1.2kW`, `3.4kWh`); smaller values as whole numbers (e.g. `450W`)
-- **kW** / **kWh**: displayed with two decimal places (e.g. `2.35kW`)
+- **kW** / **kWh**: values below 1 are displayed as whole watts (e.g. `530W` for `0.53kW`), the same as `W` sensors; others with two decimal places (e.g. `2.35kW`)
 - **%**: rounded to a whole number (e.g. `74%`)
 - **Other / no unit**: the raw state value is shown as-is
 

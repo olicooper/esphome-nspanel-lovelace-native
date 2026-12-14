@@ -160,6 +160,8 @@ protected:
   bool is_active_ = false;
   bool flow_reversed_ = false;
   std::unique_ptr<PowerCardItem> secondary_item_;
+  // the entity's unit_of_measurement (value_postfix_ is the displayed unit)
+  std::string unit_;
 
   static void state_power_fn(StatefulPageItem *me);
   void set_on_state_callback_(const char *type) override;

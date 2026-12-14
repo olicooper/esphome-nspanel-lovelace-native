@@ -446,6 +446,7 @@ void PowerCardItem::on_entity_attribute_change(
     ha_attr_type attr, const psram_string &value) {
   StatefulPageItem::on_entity_attribute_change(attr, value);
   if (attr == ha_attr_type::unit_of_measurement) {
+    this->unit_.assign(value);
     this->value_postfix_.assign(value);
     if (this->on_state_callback_) {
       this->on_state_callback_(this);
@@ -523,7 +524,9 @@ void PowerCardItem::set_render_invalid() {
 void PowerCardItem::state_power_fn(StatefulPageItem *me) {
   auto me_ = static_cast<PowerCardItem*>(me);
   const auto &state = me_->get_state();
-  const auto &unit = me_->value_postfix_;
+  const auto &unit = me_->unit_;
+  // state_power_fn may show a value in a different unit (W for 0.5 kW)
+  me_->value_postfix_ = unit;
 
   bool available = !(state == entity_state::unknown ||
                      state == entity_state::unavailable);
@@ -557,7 +560,13 @@ void PowerCardItem::state_power_fn(StatefulPageItem *me) {
     me_->is_active_ = (abs_val >= 1.0f);
     if (unit == "W") auto_speed = val / 20.0f;
   } else if (unit.starts_with("kW")) {
-    snprintf(buf, sizeof(buf), "%.2f", val);
+    if (abs_val < 1.0f) {
+      // as whole watts (530W), like the W sensors, instead of 0.53kW
+      snprintf(buf, sizeof(buf), "%.0f", val * 1000.0f);
+      me_->value_postfix_ = unit.substr(1);
+    } else {
+      snprintf(buf, sizeof(buf), "%.2f", val);
+    }
     me_->value_.assign(buf);
     // 1 W, so 0.5 kW is still active
     me_->is_active_ = (abs_val >= 0.001f);

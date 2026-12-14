@@ -562,6 +562,12 @@ void PowerCardItem::state_power_fn(StatefulPageItem *me) {
     // 1 W, so 0.5 kW is still active
     me_->is_active_ = (abs_val >= 0.001f);
     if (unit == "kW") auto_speed = val * 50.0f;
+  } else if (unit == "%") {
+    // e.g. a battery's state of charge: the text boxes are narrow
+    // and a state like 74.260038513 doesn't fit
+    snprintf(buf, sizeof(buf), "%.0f", val);
+    me_->value_.assign(buf);
+    me_->is_active_ = (abs_val >= 1.0f);
   } else {
     me_->value_ = state;
     me_->is_active_ = (abs_val >= 1.0f);

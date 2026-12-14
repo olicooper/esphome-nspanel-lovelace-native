@@ -485,82 +485,80 @@ std::string &MediaCard::render(std::string &buffer) {
 
 PowerCard::PowerCard(const std::string &uuid,
     const std::shared_ptr<Entity> &home_entity) :
-    Card(page_type::cardPower, uuid),
-    home_entity_(home_entity) {
-  home_entity_->add_subscriber(this);
+    Card(page_type::cardPower, uuid) {
+  this->init_home_item_(home_entity);
 }
 
 PowerCard::PowerCard(const std::string &uuid,
     const std::shared_ptr<Entity> &home_entity,
     const std::string &title) :
-    Card(page_type::cardPower, uuid, title),
-    home_entity_(home_entity) {
-  home_entity_->add_subscriber(this);
+    Card(page_type::cardPower, uuid, title) {
+  this->init_home_item_(home_entity);
 }
 
 PowerCard::PowerCard(const std::string &uuid,
     const std::shared_ptr<Entity> &home_entity,
     const std::string &title, const uint16_t sleep_timeout) :
-    Card(page_type::cardPower, uuid, title, sleep_timeout),
-    home_entity_(home_entity) {
-  home_entity_->add_subscriber(this);
+    Card(page_type::cardPower, uuid, title, sleep_timeout) {
+  this->init_home_item_(home_entity);
 }
 
-PowerCard::~PowerCard() {
-  home_entity_->remove_subscriber(this);
+void PowerCard::init_home_item_(const std::shared_ptr<Entity> &home_entity) {
+  // The name defaults to the card title, the YAML 'home_name' overrides it
+  this->home_item_ = std::make_unique<PowerCardItem>(
+      this->uuid_ + "_home", home_entity,
+      this->get_title().empty() ? "Home" : this->get_title(),
+      power_item_role::center);
+  this->home_item_->set_icon_value(icon_t::home);
+  this->home_item_->set_parent_page(this);
 }
 
 void PowerCard::accept(PageVisitor& visitor) { visitor.visit(*this); }
 
-void PowerCard::on_entity_state_change(const std::string &state) {
-  this->update_home_value_();
-  this->set_items_render_invalid();
+void PowerCard::set_home_secondary_entity(
+    const std::shared_ptr<Entity> &entity) {
+  this->home_secondary_item_ = std::make_unique<PowerCardItem>(
+      this->uuid_ + "_home2", entity, "", power_item_role::center_value);
+  this->home_secondary_item_->set_parent_page(this);
 }
 
-void PowerCard::on_entity_attribute_change(ha_attr_type attr, const psram_string &value) {
-  if (attr == ha_attr_type::unit_of_measurement) {
-    this->home_ha_unit_.assign(value.c_str(), value.size());
-    this->update_home_value_();
-    this->set_items_render_invalid();
+void PowerCard::on_item_added_(const std::shared_ptr<PageItem> &item) {
+  Card::on_item_added_(item);
+  // The HMI moves a positive speed away from the centre in slots 1-3 and
+  // towards it in slots 4-6, on every model: EU and US landscape negate the
+  // speed and use horizontal sliders (1-3 left, 4-6 right), US portrait
+  // uses vertical sliders (1-3 above, 4-6 below). Reverse slots 1-3 so a
+  // positive speed always flows towards the centre.
+  auto power_item = page_item_cast<PowerCardItem>(item.get());
+  if (power_item != nullptr) {
+    power_item->set_flow_reversed(this->items_.size() <= 3);
   }
 }
 
-void PowerCard::update_home_value_() {
-  const auto &state = this->home_entity_->get_state();
-  if (state == entity_state::unknown || state == entity_state::unavailable) {
-    this->home_value_str_ = "-";
-    this->home_is_active_ = false;
-    return;
+bool PowerCard::has_extra_entity(const std::string &entity_id) const {
+  if (this->home_item_->get_entity_id() == entity_id) return true;
+  if (this->home_secondary_item_ &&
+      this->home_secondary_item_->get_entity_id() == entity_id) {
+    return true;
   }
-  float val = 0.0f;
-  char *end = nullptr;
-  val = std::strtof(state.c_str(), &end);
-  if (end == state.c_str() || *end != '\0') {
-    this->home_value_str_ = state;
-    this->home_is_active_ = true;
-    return;
-  }
-  float abs_val = val < 0.0f ? -val : val;
-  this->home_is_active_ = (abs_val >= 1.0f);
-  char buf[16];
-  if (this->home_ha_unit_ == "W") {
-    if (abs_val >= 1000.0f) {
-      snprintf(buf, sizeof(buf), "%.1f", val / 1000.0f);
-      this->home_value_str_ = std::string(buf) + "kW";
-    } else {
-      snprintf(buf, sizeof(buf), "%.0f", val);
-      this->home_value_str_ = std::string(buf) + "W";
+  for (auto &item : this->items_) {
+    auto power_item = page_item_cast<PowerCardItem>(item.get());
+    if (power_item != nullptr && power_item->has_secondary_entity(entity_id)) {
+      return true;
     }
-  } else if (this->home_ha_unit_ == "kW") {
-    snprintf(buf, sizeof(buf), "%.2f", val);
-    this->home_value_str_ = std::string(buf) + "kW";
-  } else {
-    this->home_value_str_ = state;
-    if (!this->home_ha_unit_.empty()) this->home_value_str_ += this->home_ha_unit_;
+  }
+  return false;
+}
+
+void PowerCard::set_items_render_invalid() {
+  Card::set_items_render_invalid();
+  this->home_item_->set_render_invalid();
+  if (this->home_secondary_item_) {
+    this->home_secondary_item_->set_render_invalid();
   }
 }
 
-// entityUpd~{title}~{nav}~{home_icon_item}~{home_value_item}~{item1..6 or delete placeholder}
+// entityUpd~{title}~{nav}~{home_item}~{home_secondary_item}~{item1..6}
 std::string &PowerCard::render(std::string &buffer) {
   buffer.assign(this->get_render_instruction())
       .append(1, SEPARATOR)
@@ -569,34 +567,19 @@ std::string &PowerCard::render(std::string &buffer) {
 
   this->render_nav(buffer);
 
-  // const auto &home_id = this->home_entity_->get_entity_id();
+  // Centre item 1: home icon, name and value
+  buffer.append(1, SEPARATOR).append(this->home_item_->render());
 
-  uint16_t home_display_color = this->home_is_active_ ? this->home_color_ : COLOR_INACTIVE;
-
-  // Center item 1: home icon
+  // Centre item 2: the value above the home icon
   buffer.append(1, SEPARATOR);
-  buffer.append(entity_render_type::text).append(2, SEPARATOR);
-  // skip: internalName (ignored)
-  // buffer.append(home_id).append(1, SEPARATOR);
-  buffer.append(CHAR8_CAST(this->home_icon_)).append(1, SEPARATOR);
-  buffer.append(std::to_string(home_display_color)).append(1, SEPARATOR);
-  buffer.append(this->get_title().empty() ? "Home" : this->get_title()).append(1, SEPARATOR);
-  buffer.append(this->home_value_str_).append(1, SEPARATOR);
-  // buffer.append("0");
-
-  // Center item 2: value display above home icon (same entity, no label)
-  buffer.append(1, SEPARATOR);
-  buffer.append(entity_render_type::text).append(5, SEPARATOR);
-  // skip: internalName,icon,iconColor,displayName (ignored)
-  // buffer.append(home_id).append(1, SEPARATOR);
-  // buffer.append(CHAR8_CAST(this->home_icon_)).append(1, SEPARATOR);
-  // buffer.append(std::to_string(home_display_color)).append(1, SEPARATOR);
-  // buffer.append(1, SEPARATOR);  // empty display name
-  buffer.append(this->home_value_str_).append(1, SEPARATOR);
-  // buffer.append("0");
+  if (this->home_secondary_item_) {
+    buffer.append(this->home_secondary_item_->render());
+  } else {
+    // text~internalName~icon~iconColor~displayName~value~ (all blank)
+    buffer.append(entity_render_type::text).append(6, SEPARATOR);
+  }
 
   // Up to 6 outer items
-  size_t item_count = this->items_.size();
   for (auto& item : this->items_) {
     buffer.append(1, SEPARATOR).append(item->render());
   }

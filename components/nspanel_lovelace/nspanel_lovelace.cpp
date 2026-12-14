@@ -2403,6 +2403,15 @@ void NSPanelLovelace::on_entity_attribute_update_(
       }
     }
 
+    // Power cards have entities which are not part of the items
+    if (page->is_type(page_type::cardPower)) {
+      auto power_card = page_cast<PowerCard>(page);
+      if (power_card != nullptr && power_card->has_extra_entity(entity_id)) {
+        force_current_page_update_ = true;
+        return;
+      }
+    }
+
     auto entity_type = get_entity_type(entity_id);
     // Thermo cards don't have items to check, only a single thermo entity
     // render updates when climate entitites are updated

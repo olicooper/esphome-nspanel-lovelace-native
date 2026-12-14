@@ -63,33 +63,51 @@ The power card is designed to display a home energy overview. A central home ent
 | Key | Required | Description |
 |-----|----------|-------------|
 | `type` | Yes | Must be `cardPower` |
-| `home_entity_id` | Yes | A `sensor` entity representing whole-home power consumption/generation |
-| `title` | No | Card title. Also used as the label for the home entity (defaults to `Home` if not set) |
+| `home_entity_id` | Yes | A `sensor` entity shown in the centre of the card, e.g. whole-home power |
+| `home_name` | No | Label for the centre entity (defaults to the card `title`, or `Home` if there is no title) |
+| `home_icon` | No | Icon for the centre entity, the same format as an entity's `icon` (defaults to `home`) |
+| `home_secondary_entity_id` | No | A `sensor` entity whose value is shown above the centre icon, e.g. today's energy. Left blank if not set |
+| `title` | No | Card title |
 | `sleep_timeout` | No | Seconds before returning to the screensaver (default: global setting) |
-| `entities` | No | Up to 6 power sensor entities displayed around the home entity |
+| `entities` | No | Up to 6 sensor entities displayed around the centre. Use `entity_id: delete` to leave a slot empty |
 
-Each entry in `entities` supports the same options as other card types (`entity_id`, `name`, `icon`, `icon_color`).
+Each entry in `entities` supports the same options as other card types (`entity_id`, `name`, `icon`), plus `speed` and `secondary_entity_id`.
+
+The `name` is shown above the icon and the value below it. Set `secondary_entity_id` to a `sensor` to show its value above the icon instead of the name, e.g. a battery's state of charge (`75%`) above its power. It is formatted the same way as the other values (see [Units](#units)).
+
+`speed` controls the flow animation:
+
+| `speed` value | Behaviour |
+|---------------|-----------|
+| `auto` (default) | Speed follows the power value. Positive power flows towards the centre (e.g. solar generation) |
+| `auto_inverted` | Speed follows the power value, but positive power flows away from the centre (e.g. an EV charger or heat pump) |
+| `-120` to `120` | A fixed speed. Positive values flow towards the centre, negative values away from it |
+
+The direction is the same in all six slots. The display firmware itself moves the dot in opposite directions on each side of the card, and this component corrects for that.
+
+Entities whose power can flow either way, such as the grid or a battery, keep the sign of their value. With `auto`, a grid sensor that reports import as positive and export as negative flows towards the centre when importing and away from it when exporting. If your sensor uses the opposite sign, use `auto_inverted`. The icon is active in both directions.
 
 ### Colours
 
 Icons automatically switch between two colours to indicate power flow state:
-- **Active** (power ≥ 1 W/0.001 kW): the configured `icon: color`, or HA blue (`17299`) by default
+- **Active** (at least 1 W): the configured `icon: color`, or HA blue (`17299`) by default
 - **Inactive** (zero, unavailable, or unknown): grey (`#808080`, `33808`)
 
 Set `icon: color` per entity for Tesla-style colour coding, e.g. yellow for solar, green for EV, red for grid import. See [icon colour picker](https://chrishewett.com/blog/true-rgb565-colour-picker/) for rgb565 values.
 
 ### Units
 
-Both the home entity and the surrounding entities handle `W` and `kW` units automatically:
+The centre and the surrounding entities format their values the same way:
 
-- **W**: values ≥ 1000 W are displayed as kW (e.g. `1.2kW`); smaller values as whole watts (e.g. `450W`)
-- **kW**: displayed with two decimal places (e.g. `2.35kW`)
+- **W** / **Wh**: values ≥ 1000 are displayed with a `k` prefix (e.g. `1.2kW`, `3.4kWh`); smaller values as whole numbers (e.g. `450W`)
+- **kW** / **kWh**: values below 1 are displayed as whole watts (e.g. `530W` for `0.53kW`), the same as `W` sensors; others with two decimal places (e.g. `2.35kW`)
+- **%**: rounded to a whole number (e.g. `74%`)
 - **Other / no unit**: the raw state value is shown as-is
 
-The animated speed indicator on each surrounding entity scales with the power value:
+With `speed: auto` or `auto_inverted`, the animated speed indicator scales with the power value:
 - `W` unit: `speed = watts / 20`, clamped to the range `[-120, 120]`
 - `kW` unit: `speed = kilowatts × 50`, clamped to the same range
-- Negative values animate in the reverse direction (e.g. for battery discharge or export)
+- Any other unit, including energy (`Wh`, `kWh`): no animation, as a running total has no direction
 
 Entities reporting `unknown` or `unavailable` show a `-` and a stopped animation.
 
@@ -99,6 +117,7 @@ Entities reporting `unknown` or `unavailable` show a `-` and a stopped animation
 - type: cardPower
   title: Energy
   home_entity_id: sensor.home_power
+  home_secondary_entity_id: sensor.home_energy_today
   entities:
     - entity_id: sensor.solar_power
       name: Solar
@@ -110,11 +129,19 @@ Entities reporting `unknown` or `unavailable` show a `-` and a stopped animation
       icon:
         value: ev-station
         color: 2016     # green (#00FF00)
+      speed: auto_inverted
     - entity_id: sensor.heat_pump_power
       name: Heat pump
       icon:
         value: heat-pump
         color: 64512    # orange (#FF8000)
+      speed: auto_inverted
+    - entity_id: sensor.battery_power   # +discharge / -charge
+      name: Battery
+      secondary_entity_id: sensor.battery_charge   # shown above the icon
+      icon:
+        value: battery-high
+        color: 2016
 ```
 
 PRs to expand the functionality or fix bugs are very welcome!

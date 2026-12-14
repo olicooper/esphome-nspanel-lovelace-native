@@ -30,6 +30,9 @@ external_components:
 nspanel_lovelace:
   id: nspanel
   sleep_timeout: 10
+  ## Set to true to make the left navigation button on visible cards go to the screensaver (home icon)
+  ## instead of the previous card. Swipe left/right still changes cards. Requires the screensaver.
+  # home_button: false
   # locale:
     ## This can be the ISO 639‑1 language code or a custom json file (i.e. custom.json).
     ## Currently supported languages:
@@ -113,6 +116,7 @@ nspanel_lovelace:
           name: Garden
 
     - type: cardEntities
+      id: house_info
       sleep_timeout: 30
       title: House Info
       entities:
@@ -122,6 +126,17 @@ nspanel_lovelace:
           name: Room Temp
         - entity_id: navigate.front_room
           name: Front Room Nav
+        - entity_id: navigate.thermo_bedroom
+          name: Bedroom Thermostat
+
+    ## Hidden cards are only reachable via 'navigate.<card id>' entities. By default their left
+    ## navigation button goes home (screensaver). 'parent' makes it a back button to the given card.
+    - type: cardThermo
+      id: thermo_bedroom
+      hidden: true
+      parent: house_info
+      title: Bedroom
+      thermo_entity_id: climate.bedroom
 
     - type: cardQR
       sleep_timeout: 30

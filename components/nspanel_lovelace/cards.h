@@ -184,9 +184,10 @@ public:
   PowerCardItem *get_home_item() const { return this->home_item_.get(); }
   // The value shown above the centre icon (blank when not set)
   void set_home_secondary_entity(const std::shared_ptr<Entity> &entity);
-  // The centre entities are not part of items_, so the panel needs
-  // to ask the card whether an entity update affects it.
-  bool has_center_entity(const std::string &entity_id) const;
+  // The centre entities and the outer items' secondary entities are not
+  // part of items_, so the panel needs to ask the card whether an entity
+  // update affects it.
+  bool has_extra_entity(const std::string &entity_id) const;
 
   void set_items_render_invalid() override;
 

@@ -99,6 +99,8 @@ enum class power_item_role : uint8_t {
   center,
   // the value shown above the centre icon
   center_value,
+  // the value shown above an outer item's icon, in place of its name
+  upper_value,
 };
 
 class PowerCardItem :
@@ -131,8 +133,17 @@ public:
   // so the card reverses slots 1-3 to keep 'positive = towards the centre'.
   void set_flow_reversed(bool reversed);
 
+  // Show this entity's value above the icon instead of the name
+  // (outer items only), e.g. a battery's state of charge.
+  void set_secondary_entity(const std::shared_ptr<Entity> &entity);
+  bool has_secondary_entity(const std::string &entity_id) const;
+
   // positive: towards the centre, negative: away from the centre
   int16_t get_speed() const { return this->speed_; }
+
+  // Also re-renders when the secondary value has changed
+  const std::string &render() override;
+  void set_render_invalid() override;
 
   // rgb565 grey shown when power == 0
   static constexpr uint16_t COLOR_INACTIVE = 33808u; // #808080
@@ -148,14 +159,17 @@ protected:
   int16_t speed_ = 0;
   bool is_active_ = false;
   bool flow_reversed_ = false;
+  std::unique_ptr<PowerCardItem> secondary_item_;
 
   static void state_power_fn(StatefulPageItem *me);
   void set_on_state_callback_(const char *type) override;
   void update_icon_color_();
 
   // outer: ~~icon~iconColor~displayName~value~speed
+  //        (displayName is the secondary value when one is set)
   // center: text~~icon~iconColor~displayName~value~
   // center_value: text~~~~~value~
+  // upper_value: value
   std::string &render_(std::string &buffer) override;
   uint16_t get_render_buffer_reserve_() const override;
 };

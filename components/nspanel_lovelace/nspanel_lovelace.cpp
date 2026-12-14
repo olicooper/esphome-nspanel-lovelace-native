@@ -2403,10 +2403,10 @@ void NSPanelLovelace::on_entity_attribute_update_(
       }
     }
 
-    // Power cards have centre entities which are not part of the items
+    // Power cards have entities which are not part of the items
     if (page->is_type(page_type::cardPower)) {
       auto power_card = page_cast<PowerCard>(page);
-      if (power_card != nullptr && power_card->has_center_entity(entity_id)) {
+      if (power_card != nullptr && power_card->has_extra_entity(entity_id)) {
         force_current_page_update_ = true;
         return;
       }

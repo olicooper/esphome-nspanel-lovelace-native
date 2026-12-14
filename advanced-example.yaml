@@ -171,6 +171,13 @@ nspanel_lovelace:
             value: heat-pump
             color: 63488    # red (#FF0000) - active when running
           speed: auto_inverted
+        - entity_id: sensor.battery_power   # +discharge / -charge
+          name: Battery
+          # optional: shown above the icon in place of the name
+          secondary_entity_id: sensor.battery_charge
+          icon:
+            value: battery-high
+            color: 2016
 
 logger:
   baud_rate: 115200

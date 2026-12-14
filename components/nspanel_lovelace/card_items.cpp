@@ -493,6 +493,33 @@ void PowerCardItem::set_flow_reversed(bool reversed) {
   this->set_render_invalid();
 }
 
+void PowerCardItem::set_secondary_entity(
+    const std::shared_ptr<Entity> &entity) {
+  this->secondary_item_ = std::make_unique<PowerCardItem>(
+      this->uuid_ + "_2", entity, "", power_item_role::upper_value);
+  this->set_render_invalid();
+}
+
+bool PowerCardItem::has_secondary_entity(const std::string &entity_id) const {
+  return this->secondary_item_ &&
+      this->secondary_item_->get_entity_id() == entity_id;
+}
+
+const std::string &PowerCardItem::render() {
+  // The secondary item only invalidates itself when its entity changes
+  if (this->secondary_item_ && this->secondary_item_->get_render_invalid()) {
+    this->render_invalid_ = true;
+  }
+  return CardItem::render();
+}
+
+void PowerCardItem::set_render_invalid() {
+  CardItem::set_render_invalid();
+  if (this->secondary_item_) {
+    this->secondary_item_->set_render_invalid();
+  }
+}
+
 void PowerCardItem::state_power_fn(StatefulPageItem *me) {
   auto me_ = static_cast<PowerCardItem*>(me);
   const auto &state = me_->get_state();
@@ -572,6 +599,10 @@ std::string &PowerCardItem::render_(std::string &buffer) {
     buffer.append(entity_render_type::text).append(5, SEPARATOR);
     return PageItem_Value::render_(buffer).append(1, SEPARATOR);
 
+  case power_item_role::upper_value:
+    // format: value
+    return PageItem_Value::render_(buffer);
+
   case power_item_role::center:
     // format: text~internalName~icon~iconColor~displayName~value~
     // skip: internalName (ignored)
@@ -586,7 +617,13 @@ std::string &PowerCardItem::render_(std::string &buffer) {
     // skip: type,internalName (ignored)
     buffer.append(2, SEPARATOR);
     PageItem_Icon::render_(buffer).append(1, SEPARATOR);
-    PageItem_DisplayName::render_(buffer).append(1, SEPARATOR);
+    // the HMI shows displayName above the icon
+    if (this->secondary_item_) {
+      buffer.append(this->secondary_item_->render());
+    } else {
+      PageItem_DisplayName::render_(buffer);
+    }
+    buffer.append(1, SEPARATOR);
     PageItem_Value::render_(buffer).append(1, SEPARATOR);
     return buffer.append(std::to_string(
         this->flow_reversed_ ? -this->speed_ : this->speed_));

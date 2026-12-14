@@ -170,6 +170,7 @@ CONF_CARD_POWER_HOME_NAME = "home_name"
 CONF_CARD_POWER_HOME_ICON = "home_icon"
 CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID = "home_secondary_entity_id"
 CONF_CARD_POWER_SPEED = "speed"
+CONF_CARD_POWER_SECONDARY_ENTITY_ID = "secondary_entity_id"
 CARD_POWER_SPEED_AUTO = "auto"
 CARD_POWER_SPEED_AUTO_INVERTED = "auto_inverted"
 
@@ -483,6 +484,8 @@ def validate_config(config):
             # if not (entity_id.startswith('iText') or entity_id.startswith('delete')):
             if not entity_id.startswith('delete'):
                 add_entity_id(entity_id)
+            if CONF_CARD_POWER_SECONDARY_ENTITY_ID in entity_config:
+                add_entity_id(entity_config.get(CONF_CARD_POWER_SECONDARY_ENTITY_ID))
         if CONF_CARD_ALARM_ENTITY_ID in card_config:
             add_entity_id(card_config.get(CONF_CARD_ALARM_ENTITY_ID))
         if CONF_CARD_THERMO_ENTITY_ID in card_config:
@@ -571,6 +574,7 @@ CONFIG_SCHEMA = cv.All(
                     cv.Optional(CONF_CARD_POWER_HOME_SECONDARY_ENTITY_ID): valid_entity_id(['sensor']),
                     cv.Optional(CONF_CARD_ENTITIES): cv.ensure_list(SCHEMA_CARD_ENTITY.extend({
                         cv.Optional(CONF_CARD_POWER_SPEED, default=CARD_POWER_SPEED_AUTO): valid_power_speed,
+                        cv.Optional(CONF_CARD_POWER_SECONDARY_ENTITY_ID): valid_entity_id(['sensor']),
                     })),
                 }),
             },
@@ -687,6 +691,9 @@ def gen_card_entities(entities_config, card_class: cg.MockObjClass, card_variabl
                 cg.add(entity_class.set_speed_auto(True))
             elif isinstance(speed, int):
                 cg.add(entity_class.set_speed_fixed(speed))
+        if CONF_CARD_POWER_SECONDARY_ENTITY_ID in entity_config:
+            cg.add(entity_class.set_secondary_entity(
+                get_entity_id(entity_config[CONF_CARD_POWER_SECONDARY_ENTITY_ID])))
 
         cg.add(card_variable.add_item(entity_class))
 

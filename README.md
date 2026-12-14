@@ -71,7 +71,11 @@ The power card is designed to display a home energy overview. A central home ent
 | `sleep_timeout` | No | Seconds before returning to the screensaver (default: global setting) |
 | `entities` | No | Up to 6 sensor entities displayed around the centre. Use `entity_id: delete` to leave a slot empty |
 
-Each entry in `entities` supports the same options as other card types (`entity_id`, `name`, `icon`), plus `speed`:
+Each entry in `entities` supports the same options as other card types (`entity_id`, `name`, `icon`), plus `speed` and `secondary_entity_id`.
+
+The `name` is shown above the icon and the value below it. Set `secondary_entity_id` to a `sensor` to show its value above the icon instead of the name, e.g. a battery's state of charge (`75%`) above its power. It is formatted the same way as the other values (see [Units](#units)).
+
+`speed` controls the flow animation:
 
 | `speed` value | Behaviour |
 |---------------|-----------|
@@ -131,6 +135,12 @@ Entities reporting `unknown` or `unavailable` show a `-` and a stopped animation
         value: heat-pump
         color: 64512    # orange (#FF8000)
       speed: auto_inverted
+    - entity_id: sensor.battery_power   # +discharge / -charge
+      name: Battery
+      secondary_entity_id: sensor.battery_charge   # shown above the icon
+      icon:
+        value: battery-high
+        color: 2016
 ```
 
 PRs to expand the functionality or fix bugs are very welcome!

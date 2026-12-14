@@ -535,10 +535,19 @@ void PowerCard::on_item_added_(const std::shared_ptr<PageItem> &item) {
   }
 }
 
-bool PowerCard::has_center_entity(const std::string &entity_id) const {
+bool PowerCard::has_extra_entity(const std::string &entity_id) const {
   if (this->home_item_->get_entity_id() == entity_id) return true;
-  return this->home_secondary_item_ &&
-      this->home_secondary_item_->get_entity_id() == entity_id;
+  if (this->home_secondary_item_ &&
+      this->home_secondary_item_->get_entity_id() == entity_id) {
+    return true;
+  }
+  for (auto &item : this->items_) {
+    auto power_item = page_item_cast<PowerCardItem>(item.get());
+    if (power_item != nullptr && power_item->has_secondary_entity(entity_id)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void PowerCard::set_items_render_invalid() {
